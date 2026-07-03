@@ -9,6 +9,58 @@ let currentExam = null;
 let examTimer = null;
 let currentUser = null;
 
+// Email notification configuration - triggers GitHub Actions workflow to send email
+// The token is injected at build time by GitHub Actions (not stored in source code)
+const EMAIL_CONFIG = {
+    githubToken: '__GITHUB_TOKEN__',
+    repo: 'Wen-Si/ffde-exam-platform'
+};
+
+/**
+ * Send exam result email via GitHub Actions (repository_dispatch).
+ * Triggers a workflow that sends an email through SMTP with the candidate's
+ * name, email, exam time, and score.
+ * @returns {Promise<boolean>} true if dispatch was triggered successfully
+ */
+async function sendExamResultEmail(candidateName, candidateEmail, examTime, score, passed, correctAnswers, totalQuestions) {
+    const payload = {
+        event_type: 'exam_completed',
+        client_payload: {
+            candidate_name: candidateName,
+            candidate_email: candidateEmail,
+            exam_time: examTime,
+            exam_score: String(score),
+            exam_passed: String(passed),
+            correct_answers: String(correctAnswers),
+            total_questions: String(totalQuestions)
+        }
+    };
+
+    try {
+        const response = await fetch(`https://api.github.com/repos/${EMAIL_CONFIG.repo}/dispatches`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `token ${EMAIL_CONFIG.githubToken}`,
+                'Accept': 'application/vnd.github+json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+        });
+
+        if (response.status === 204) {
+            console.log('Exam result email dispatch triggered successfully');
+            return true;
+        } else {
+            const errorText = await response.text();
+            console.error('Failed to trigger email dispatch:', response.status, errorText);
+            return false;
+        }
+    } catch (err) {
+        console.error('Error sending exam result email:', err);
+        return false;
+    }
+}
+
 // Exam configuration
 const EXAM_CONFIG = {
     mock: {
@@ -318,7 +370,7 @@ function confirmSubmit() {
 }
 
 // Submit exam
-function submitExam(timedOut) {
+async function submitExam(timedOut) {
     clearInterval(examTimer);
     currentExam.submitted = true;
     
@@ -366,13 +418,50 @@ function submitExam(timedOut) {
             </div>
         `);
     } else {
-        // Official exam: DON'T show score
+        // Official exam: DON'T show score, but send email notification
+        // Format exam time in English
+        const examTimeStr = new Date().toLocaleString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            timeZone: 'UTC',
+            timeZoneName: 'short'
+        });
+
+        // Show submitting modal first
+        showModal(`
+            <div class="modal-icon info">&#9203;</div>
+            <h2>Submitting Exam...</h2>
+            <p>Your official FFDE certification exam is being submitted.</p>
+            <p style="margin-top: 12px; color: var(--text-light); font-size: 14px;">Please wait while we process your results.</p>
+        `);
+
+        // Trigger email sending via GitHub Actions
+        const emailSent = await sendExamResultEmail(
+            currentUser.name,
+            currentUser.email,
+            examTimeStr,
+            percentage,
+            passed,
+            correct,
+            total
+        );
+
+        console.log('Email notification result:', emailSent ? 'Sent' : 'Failed');
+
+        // Show final submission confirmation
         showModal(`
             <div class="modal-icon info">&#127891;</div>
             <h2>Exam Submitted</h2>
             <p>Your official FFDE certification exam has been successfully submitted.</p>
             <p>Your responses have been recorded and will be reviewed by GAAIF.</p>
-            <p style="margin-top: 16px; color: var(--text-light); font-size: 13px;">
+            ${emailSent 
+                ? '<p style="margin-top: 16px; color: var(--success); font-size: 14px;">&#10003; A notification email has been sent to the administrator.</p>'
+                : '<p style="margin-top: 16px; color: var(--text-light); font-size: 14px;">Your results will be reviewed and sent via email.</p>'}
+            <p style="margin-top: 12px; color: var(--text-light); font-size: 13px;">
                 You will be notified of your results via email once the review is complete.
             </p>
             <div class="modal-actions">

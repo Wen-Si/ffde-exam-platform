@@ -23,6 +23,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Inject dispatch token
+        env:
+          EXAM_DISPATCH_TOKEN: ${{ secrets.EXAM_DISPATCH_TOKEN }}
+        run: |
+          sed -i "s|__GITHUB_TOKEN__|${EXAM_DISPATCH_TOKEN}|g" js/exam.js
+          echo "Token injected into exam.js"
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

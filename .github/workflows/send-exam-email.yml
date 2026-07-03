@@ -1,0 +1,166 @@
+name: Send Exam Result Email
+
+on:
+  repository_dispatch:
+    types: [exam_completed]
+
+jobs:
+  send_email:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send exam result email
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_TO_EMAIL: ${{ secrets.SMTP_TO_EMAIL }}
+          CANDIDATE_NAME: ${{ github.event.client_payload.candidate_name }}
+          CANDIDATE_EMAIL: ${{ github.event.client_payload.candidate_email }}
+          EXAM_TIME: ${{ github.event.client_payload.exam_time }}
+          EXAM_SCORE: ${{ github.event.client_payload.exam_score }}
+          EXAM_PASSED: ${{ github.event.client_payload.exam_passed }}
+          CORRECT_ANSWERS: ${{ github.event.client_payload.correct_answers }}
+          TOTAL_QUESTIONS: ${{ github.event.client_payload.total_questions }}
+        run: |
+          python3 << 'PYEOF'
+          import smtplib
+          import os
+          from email.mime.text import MIMEText
+          from email.mime.multipart import MIMEMultipart
+
+          # Read environment variables
+          smtp_host = os.environ['SMTP_HOST']
+          smtp_port = int(os.environ['SMTP_PORT'])
+          smtp_username = os.environ['SMTP_USERNAME']
+          smtp_password = os.environ['SMTP_PASSWORD']
+          smtp_to = os.environ['SMTP_TO_EMAIL']
+
+          candidate_name = os.environ['CANDIDATE_NAME']
+          candidate_email = os.environ['CANDIDATE_EMAIL']
+          exam_time = os.environ['EXAM_TIME']
+          exam_score = os.environ['EXAM_SCORE']
+          exam_passed = os.environ['EXAM_PASSED']
+          correct_answers = os.environ['CORRECT_ANSWERS']
+          total_questions = os.environ['TOTAL_QUESTIONS']
+
+          # Determine pass/fail label
+          result_label = "PASS" if exam_passed == "true" else "FAIL"
+          result_color = "#38a169" if exam_passed == "true" else "#e53e3e"
+
+          # Create email
+          msg = MIMEMultipart('alternative')
+          msg['From'] = smtp_username
+          msg['To'] = smtp_to
+          msg['Subject'] = f"FFDE Official Exam Result - {candidate_name}"
+
+          # HTML email body
+          html_body = f"""\
+          <html>
+          <body style="font-family: 'Segoe UI', Arial, sans-serif; background-color: #f7fafc; padding: 20px;">
+              <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                  <div style="background: linear-gradient(135deg, #1a365d, #2b6cb0); padding: 28px; text-align: center;">
+                      <h1 style="color: #ffffff; margin: 0; font-size: 22px;">FFDE Certification Exam</h1>
+                      <p style="color: rgba(255,255,255,0.85); margin: 8px 0 0 0; font-size: 14px;">Official Exam Result Notification</p>
+                  </div>
+
+                  <div style="padding: 32px;">
+                      <p style="color: #2d3748; font-size: 15px; margin-bottom: 24px;">
+                          Dear Administrator,
+                      </p>
+                      <p style="color: #2d3748; font-size: 15px; margin-bottom: 24px;">
+                          This is an automated notification that a candidate has completed the FFDE Official Certification Exam. Below are the exam details:
+                      </p>
+
+                      <div style="background-color: #f7fafc; border-radius: 8px; padding: 24px; margin-bottom: 24px; border-left: 4px solid #2b6cb0;">
+                          <h2 style="color: #1a365d; font-size: 16px; margin: 0 0 16px 0;">Candidate Information</h2>
+                          <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600; width: 160px;">Candidate Name:</td>
+                                  <td style="padding: 8px 0; color: #2d3748;">{candidate_name}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600;">Candidate Email:</td>
+                                  <td style="padding: 8px 0; color: #2d3748;">{candidate_email}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600;">Exam Date &amp; Time:</td>
+                                  <td style="padding: 8px 0; color: #2d3748;">{exam_time}</td>
+                              </tr>
+                          </table>
+                      </div>
+
+                      <div style="background-color: #f7fafc; border-radius: 8px; padding: 24px; margin-bottom: 24px; border-left: 4px solid {result_color};">
+                          <h2 style="color: #1a365d; font-size: 16px; margin: 0 0 16px 0;">Exam Result</h2>
+                          <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600; width: 160px;">Total Questions:</td>
+                                  <td style="padding: 8px 0; color: #2d3748;">{total_questions}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600;">Correct Answers:</td>
+                                  <td style="padding: 8px 0; color: #2d3748;">{correct_answers}</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600;">Score:</td>
+                                  <td style="padding: 8px 0; color: #2d3748; font-size: 18px; font-weight: 700;">{exam_score}%</td>
+                              </tr>
+                              <tr>
+                                  <td style="padding: 8px 0; color: #718096; font-weight: 600;">Result:</td>
+                                  <td style="padding: 8px 0;">
+                                      <span style="display: inline-block; padding: 4px 16px; border-radius: 20px; font-weight: 700; font-size: 13px; background-color: {'#c6f6d5' if exam_passed == 'true' else '#fed7d7'}; color: {result_color};">{result_label}</span>
+                                  </td>
+                              </tr>
+                          </table>
+                      </div>
+
+                      <p style="color: #718096; font-size: 13px; margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                          This is an automated message from the FFDE Certification Exam Platform.<br>
+                          Please do not reply to this email.
+                      </p>
+                  </div>
+              </div>
+          </body>
+          </html>
+          """
+
+          # Plain text fallback
+          text_body = f"""\
+          FFDE Official Certification Exam Result
+
+          Dear Administrator,
+
+          This is an automated notification that a candidate has completed the FFDE Official Certification Exam.
+
+          Candidate Information:
+          - Name: {candidate_name}
+          - Email: {candidate_email}
+          - Exam Date & Time: {exam_time}
+
+          Exam Result:
+          - Total Questions: {total_questions}
+          - Correct Answers: {correct_answers}
+          - Score: {exam_score}%
+          - Result: {result_label}
+
+          This is an automated message from the FFDE Certification Exam Platform.
+          Please do not reply to this email.
+          """
+
+          # Attach both parts
+          part1 = MIMEText(text_body, 'plain')
+          part2 = MIMEText(html_body, 'html')
+          msg.attach(part1)
+          msg.attach(part2)
+
+          # Send email
+          print(f"Connecting to {smtp_host}:{smtp_port}...")
+          server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30)
+          server.set_debuglevel(1)
+          print("Logging in...")
+          server.login(smtp_username, smtp_password)
+          print("Sending email...")
+          server.sendmail(smtp_username, smtp_to, msg.as_string())
+          server.quit()
+          print("Email sent successfully!")
+          PYEOF
